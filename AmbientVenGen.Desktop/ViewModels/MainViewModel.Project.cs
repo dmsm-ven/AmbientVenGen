@@ -4,6 +4,7 @@ using AmbientVenGen.Core.Export;
 using AmbientVenGen.Core.Projects;
 using AmbientVenGen.Desktop.Services.Audio;
 using AmbientVenGen.Desktop.Services;
+using AmbientVenGen.Desktop.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -22,11 +23,29 @@ public partial class MainViewModel
     [RelayCommand]
     private void NewProject()
     {
-        if (!ConfirmDiscardChanges())
-            return;
+        CrashLog.Write("Create New clicked: NewProject entered.");
+        try
+        {
+            CrashLog.Write("NewProject: checking unsaved changes.");
+            if (!ConfirmDiscardChanges())
+            {
+                CrashLog.Write("NewProject: user cancelled the operation.");
+                return;
+            }
 
-        LoadSpec(ProjectSpec.Empty with { Seed = Random.Shared.Next(1, int.MaxValue) }, null);
-        StatusMessage = "New project";
+            CrashLog.Write("NewProject: creating empty ProjectSpec.");
+            ProjectSpec spec = ProjectSpec.Empty with { Seed = Random.Shared.Next(1, int.MaxValue) };
+
+            CrashLog.Write("NewProject: calling LoadSpec.");
+            LoadSpec(spec, null);
+            StatusMessage = "New project";
+            CrashLog.Write("NewProject: completed successfully.");
+        }
+        catch (Exception ex)
+        {
+            CrashLog.WriteException("EXCEPTION IN NewProject", ex);
+            throw;
+        }
     }
 
     [RelayCommand]
@@ -144,7 +163,7 @@ public partial class MainViewModel
     partial void OnShowStartScreenChanged(bool value) =>
         WeakReferenceMessenger.Default.Send(new EditorAvailabilityMessage(!value));
 
-    /// <summary>The recent projects for the start screen, the newest first (files that no longer exist are left out).</summary>
+    /// <summary>The recent projects for the start screen, newest first (files that no longer exist are left out).</summary>
     public IReadOnlyList<RecentProjectTile> RecentTiles { get; private set; } = [];
 
     private static string AgeText(DateTime when)
@@ -178,34 +197,72 @@ public partial class MainViewModel
 
     private void LoadSpec(ProjectSpec spec, string? path)
     {
-        ShowStartScreen = false;
-        StopPlaybackSilently();
-        SelectedLayer = null;
-        ResetSolo();
-        ClearDeleted();
-        EnsureLengthOption(spec.DurationSeconds);
+        string stage = "entered LoadSpec";
+        CrashLog.Write($"LoadSpec: started. Path: {path ?? "<new project>"}; duration: {spec.DurationSeconds}; layers: {spec.Layers.Count}.");
 
-        _loading = true;
         try
         {
-            Project.Load(spec);
-        }
-        finally
-        {
-            _loading = false;
-        }
+            stage = "hiding start screen";
+            ShowStartScreen = false;
+            CrashLog.Write("LoadSpec: start screen hidden.");
 
-        PlayheadSeconds = 0;
-        CurrentFilePath = path;
-        _savedSnapshot = TakeSnapshot();
-        IsDirty = false;
-        if (path is not null)
-        {
-            Settings.LastProjectPath = path;
-            Settings.AddRecentProject(path);
-        }
+            stage = "stopping playback";
+            StopPlaybackSilently();
+            CrashLog.Write("LoadSpec: playback stopped.");
 
-        OnPropertyChanged(nameof(TimeText));
+            stage = "clearing selected layer";
+            SelectedLayer = null;
+            CrashLog.Write("LoadSpec: selected layer cleared.");
+
+            stage = "resetting solo";
+            ResetSolo();
+            CrashLog.Write("LoadSpec: solo reset.");
+
+            stage = "clearing deleted layers";
+            ClearDeleted();
+            CrashLog.Write("LoadSpec: deleted layers cleared.");
+
+            stage = "ensuring duration option";
+            EnsureLengthOption(spec.DurationSeconds);
+            CrashLog.Write("LoadSpec: duration option ensured.");
+
+            _loading = true;
+            try
+            {
+                stage = "Project.Load (including Project.Changed event handlers)";
+                CrashLog.Write("LoadSpec: calling Project.Load.");
+                Project.Load(spec);
+                CrashLog.Write("LoadSpec: Project.Load returned.");
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            stage = "resetting playhead";
+            PlayheadSeconds = 0;
+            CurrentFilePath = path;
+
+            stage = "taking saved snapshot";
+            _savedSnapshot = TakeSnapshot();
+            IsDirty = false;
+
+            if (path is not null)
+            {
+                stage = "updating recent project settings";
+                Settings.LastProjectPath = path;
+                Settings.AddRecentProject(path);
+            }
+
+            stage = "raising TimeText property change";
+            OnPropertyChanged(nameof(TimeText));
+            CrashLog.Write("LoadSpec: completed successfully.");
+        }
+        catch (Exception ex)
+        {
+            CrashLog.WriteException($"EXCEPTION IN LoadSpec at stage '{stage}'", ex);
+            throw;
+        }
     }
 }
 

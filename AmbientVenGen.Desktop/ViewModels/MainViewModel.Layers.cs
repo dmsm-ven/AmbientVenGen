@@ -5,6 +5,7 @@ using AmbientVenGen.Core.Export;
 using AmbientVenGen.Core.Projects;
 using AmbientVenGen.Desktop.Services.Audio;
 using AmbientVenGen.Desktop.Services;
+using AmbientVenGen.Desktop.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
@@ -150,7 +151,7 @@ public partial class MainViewModel
     private bool CanUndoDelete() => _deletedLayers.Count > 0;
 
     /// <summary>Brings back the layer removed last (repeat to go further back), at its old place.</summary>
-    [RelayCommand(CanExecute = nameof(CanUndoDelete))]
+    [RelayCommand]
     private void UndoDelete()
     {
         if (!_deletedLayers.TryPop(out DeletedLayer? deleted))
@@ -239,7 +240,7 @@ public partial class MainViewModel
     [NotifyCanExecuteChangedFor(nameof(PasteLayerFormatCommand))]
     private bool _hasLayerFormat;
 
-    /// <summary>Remembers all settings of the selected layer; "Paste format" in the menu of another layer applies them.</summary>
+    /// <summary>Remembers all settings of a layer; "Paste format" in the menu of another layer applies them.</summary>
     [RelayCommand(CanExecute = nameof(HasSelectedLayer))]
     private void CopyLayerFormat()
     {
@@ -399,40 +400,60 @@ public partial class MainViewModel
 
     private void OnProjectChanged()
     {
-        if (IntervalLayersOutdated())
-            BuildIntervalPanel();
-        else
-            RefreshCurrentInterval();
+        string stage = "entered OnProjectChanged";
+        CrashLog.Write("OnProjectChanged: entered.");
 
-        // Start decoding recordings as soon as a layer uses them, so playback does not wait.
-        foreach (Layer layer in Project.Layers)
+        try
         {
-            if (layer.Type == LayerType.FieldRecord && !layer.Muted && !string.IsNullOrEmpty(layer.SourcePath))
+            stage = "updating interval panel";
+            if (IntervalLayersOutdated())
+                BuildIntervalPanel();
+            else
+                RefreshCurrentInterval();
+
+            stage = "requesting source sample decoding";
+            foreach (Layer layer in Project.Layers)
             {
-                SampleLibrary.Request(layer.SourcePath, layer.Transform);
+                if (layer.Type == LayerType.FieldRecord && !layer.Muted && !string.IsNullOrEmpty(layer.SourcePath))
+                {
+                    SampleLibrary.Request(layer.SourcePath, layer.Transform);
 
-                // the repeats may be processed in their own way: start those too
-                foreach (SampleTransform extra in layer.ToSpec().AllTransforms().Skip(1))
-                    SampleLibrary.Request(layer.SourcePath, extra);
+                    // the repeats may be processed in their own way: start those too
+                    foreach (SampleTransform extra in layer.ToSpec().AllTransforms().Skip(1))
+                        SampleLibrary.Request(layer.SourcePath, extra);
+                }
             }
+
+            stage = "refreshing processing state";
+            RefreshProcessing();
+
+            // Spectrograms: only layers whose sound changed are analysed again, 1.5 s after the last change.
+            stage = "updating spectrograms";
+            if (ShowSpectrogram)
+                Spectrograms.Update(Project.Layers, Project.Seed);
+
+            stage = "refreshing dirty state";
+            if (!_loading)
+                RefreshDirty();
+
+            stage = "clamping playhead";
+            if (PlayheadSeconds > Project.DurationSeconds)
+                PlayheadSeconds = Project.DurationSeconds;
+
+            stage = "notifying TimeText";
+            OnPropertyChanged(nameof(TimeText));
+
+            stage = "updating playback";
+            if (IsPlaying)
+                _playbackService.Update(Project.ToSpec());
+
+            CrashLog.Write("OnProjectChanged: completed.");
         }
-
-        RefreshProcessing();
-
-        // Spectrograms: only layers whose sound changed are analysed again, 1.5 s after the last change.
-        if (ShowSpectrogram)
-            Spectrograms.Update(Project.Layers, Project.Seed);
-
-        if (!_loading)
-            RefreshDirty();
-
-        if (PlayheadSeconds > Project.DurationSeconds)
-            PlayheadSeconds = Project.DurationSeconds;
-
-        OnPropertyChanged(nameof(TimeText));
-
-        if (IsPlaying)
-            _playbackService.Update(Project.ToSpec());
+        catch (Exception ex)
+        {
+            CrashLog.WriteException($"EXCEPTION IN OnProjectChanged at stage '{stage}'", ex);
+            throw;
+        }
     }
 
     // Makes sure the "Length" ComboBox has an entry for the given length (e.g. from a loaded file).
