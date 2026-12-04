@@ -1,17 +1,10 @@
-using AmbientVenGen.Core.Audio;
-using AmbientVenGen.Core.Composition;
-using AmbientVenGen.Core.Export;
-using AmbientVenGen.Core.Projects;
-using AmbientVenGen.Desktop.Services.Audio;
-using AmbientVenGen.Desktop.Services;
+﻿using AmbientVenGen.Core.Composition;
 using AmbientVenGen.Desktop.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using CommunityToolkit.Mvvm.Messaging;
-using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows;
-using System.Windows.Threading;
 
 namespace AmbientVenGen.Desktop.ViewModels;
 
@@ -198,7 +191,7 @@ public partial class MainViewModel
     private void LoadSpec(ProjectSpec spec, string? path)
     {
         string stage = "entered LoadSpec";
-        CrashLog.Write($"LoadSpec: started. Path: {path ?? "<new project>"}; duration: {spec.DurationSeconds}; layers: {spec.Layers.Count}.");
+        CrashLog.Write($"LoadSpec: started. Path: {path ?? "<new project>"}; duration: {spec.DurationSeconds}; layers: {spec.Layers.Count()}.");
 
         try
         {
