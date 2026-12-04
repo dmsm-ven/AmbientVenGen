@@ -151,7 +151,7 @@ public partial class MainViewModel
     private bool CanUndoDelete() => _deletedLayers.Count > 0;
 
     /// <summary>Brings back the layer removed last (repeat to go further back), at its old place.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanUndoDelete))]
     private void UndoDelete()
     {
         if (!_deletedLayers.TryPop(out DeletedLayer? deleted))
