@@ -1,4 +1,5 @@
 ﻿using AmbientVenGen.Core.Composition;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Desktop.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -16,6 +17,7 @@ public partial class MainViewModel
     [RelayCommand]
     private void NewProject()
     {
+        using var timing = PerformanceLog.Measure("Project.NewProject");
         CrashLog.Write("Create New clicked: NewProject entered.");
         try
         {
@@ -93,6 +95,7 @@ public partial class MainViewModel
 
     private bool TrySave(bool saveAs)
     {
+        using var timing = PerformanceLog.Measure("Project.Save", $"saveAs={saveAs}");
         string? path = CurrentFilePath;
 
         if (saveAs || path is null)
@@ -104,7 +107,8 @@ public partial class MainViewModel
 
         try
         {
-            _projectFileService.Save(path, Project.ToSpec());
+            using (PerformanceLog.Measure("Project.SerializeAndWrite"))
+                _projectFileService.Save(path, Project.ToSpec());
             CurrentFilePath = path;
             Settings.LastProjectPath = path;
             Settings.AddRecentProject(path);
@@ -190,6 +194,7 @@ public partial class MainViewModel
 
     private void LoadSpec(ProjectSpec spec, string? path)
     {
+        using var timing = PerformanceLog.Measure("Project.LoadSpec", $"path={(path is null ? "new" : Path.GetFileName(path))} layers={spec.Layers.Count()}");
         string stage = "entered LoadSpec";
         CrashLog.Write($"LoadSpec: started. Path: {path ?? "<new project>"}; duration: {spec.DurationSeconds}; layers: {spec.Layers.Count()}.");
 
@@ -224,7 +229,8 @@ public partial class MainViewModel
             {
                 stage = "Project.Load (including Project.Changed event handlers)";
                 CrashLog.Write("LoadSpec: calling Project.Load.");
-                Project.Load(spec);
+                using (PerformanceLog.Measure("Project.ProjectModelLoad", $"layers={spec.Layers.Count()}"))
+                    Project.Load(spec);
                 CrashLog.Write("LoadSpec: Project.Load returned.");
             }
             finally
@@ -237,7 +243,8 @@ public partial class MainViewModel
             CurrentFilePath = path;
 
             stage = "taking saved snapshot";
-            _savedSnapshot = TakeSnapshot();
+            using (PerformanceLog.Measure("Project.TakeSavedSnapshot"))
+                _savedSnapshot = TakeSnapshot();
             IsDirty = false;
 
             if (path is not null)
