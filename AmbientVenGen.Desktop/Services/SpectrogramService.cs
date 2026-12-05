@@ -1,5 +1,6 @@
 using AmbientVenGen.Core.Audio;
 using AmbientVenGen.Core.Composition;
+using AmbientVenGen.Core.Diagnostics;
 using System.Text.Json;
 using System.Windows;
 
@@ -109,6 +110,7 @@ public sealed class SpectrogramService : IDisposable
 
     private async Task RunAsync(Entry entry, LayerSpec spec, string key, int projectSeed, CancellationToken token)
     {
+        using var timing = PerformanceLog.Measure("Spectrogram.Run", $"layer={spec.Name} durationSeconds={spec.DurationSeconds:0.##}");
         try
         {
             await Task.Delay(Debounce, token).ConfigureAwait(false);
@@ -116,13 +118,21 @@ public sealed class SpectrogramService : IDisposable
 
             try
             {
-                LayerSpectrogram.Prepared prepared = await Task.Run(() => LayerSpectrogram.Prepare(spec, projectSeed, token), token)
-                    .ConfigureAwait(false);
+                LayerSpectrogram.Prepared prepared;
+                using (PerformanceLog.Measure("Spectrogram.Prepare", $"layer={spec.Name}"))
+                    prepared = await Task.Run(() => LayerSpectrogram.Prepare(spec, projectSeed, token), token)
+                        .ConfigureAwait(false);
 
                 // The full picture is calculated at the same time as the rough one; when it is ready it replaces it.
-                Task<SpectrogramData> full = Task.Run(() => Analyze(() => LayerSpectrogram.ComputeFull(prepared, token)), token);
-                SpectrogramData quick = await Task.Run(() => Analyze(() => LayerSpectrogram.ComputeQuick(prepared, token)), token)
-                    .ConfigureAwait(false);
+                Task<SpectrogramData> full = Task.Run(() =>
+                {
+                    using var fullTiming = PerformanceLog.Measure("Spectrogram.ComputeFull", $"layer={spec.Name}");
+                    return Analyze(() => LayerSpectrogram.ComputeFull(prepared, token));
+                }, token);
+                SpectrogramData quick;
+                using (PerformanceLog.Measure("Spectrogram.ComputeQuick", $"layer={spec.Name}"))
+                    quick = await Task.Run(() => Analyze(() => LayerSpectrogram.ComputeQuick(prepared, token)), token)
+                        .ConfigureAwait(false);
 
                 if (!full.IsCompleted)
                 {
@@ -163,8 +173,9 @@ public sealed class SpectrogramService : IDisposable
         {
             // the layer changed again (or the spectrogram was switched off): a newer request replaces this one
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            PerformanceLog.Write($"ERROR operation=Spectrogram.Run layer={spec.Name} exception={ex.GetType().Name}: {ex.Message}");
             // an analysis that fails (for example an unreadable recording) simply leaves the clip without a picture
             if (!token.IsCancellationRequested && Application.Current is { } app)
                 _ = app.Dispatcher.InvokeAsync(() =>
