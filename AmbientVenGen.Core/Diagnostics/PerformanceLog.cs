@@ -45,8 +45,11 @@ public static class PerformanceLog
 
     private sealed class Measurement : IDisposable
     {
+        private const double MinimumLoggedMilliseconds = 5.0;
+
         private readonly long _id;
         private readonly string _operation;
+        private readonly string? _details;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private int _disposed;
 
@@ -54,7 +57,7 @@ public static class PerformanceLog
         {
             _id = id;
             _operation = operation;
-            Write($"START id={_id} operation={_operation}{(string.IsNullOrWhiteSpace(details) ? "" : " " + details)}");
+            _details = details;
         }
 
         public void Dispose()
@@ -63,7 +66,10 @@ public static class PerformanceLog
                 return;
 
             _clock.Stop();
-            Write($"END id={_id} operation={_operation} elapsedMs={_clock.Elapsed.TotalMilliseconds:0.##}");
+            if (_clock.Elapsed.TotalMilliseconds < MinimumLoggedMilliseconds)
+                return;
+
+            Write($"DURATION id={_id} operation={_operation} elapsedMs={_clock.Elapsed.TotalMilliseconds:0.##}{(string.IsNullOrWhiteSpace(_details) ? "" : " " + _details)}");
         }
     }
 }
