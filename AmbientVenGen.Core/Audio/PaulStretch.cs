@@ -1,3 +1,5 @@
+using AmbientVenGen.Core.Diagnostics;
+
 namespace AmbientVenGen.Core.Audio;
 
 /// <summary>
@@ -17,6 +19,7 @@ public static class PaulStretch
     public static DecodedSample Process(DecodedSample input, double stretch, double pitchSemitones, CancellationToken token = default,
         Action<double>? progress = null)
     {
+        using var timing = PerformanceLog.Measure("PaulStretch.Process", $"inputFrames={input.Frames} stretch={stretch:0.##} pitch={pitchSemitones:0.##}");
         stretch = Math.Max(1.0, stretch);
         double ratio = Math.Pow(2.0, pitchSemitones / 12.0);
         double effective = Math.Max(0.1, stretch * ratio);
@@ -56,6 +59,8 @@ public static class PaulStretch
         double step = half / effective;     // how far the reading position moves for every window
         var options = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Environment.ProcessorCount };
 
+        using (PerformanceLog.Measure("PaulStretch.OverlapAdd", $"window={window} frames={frames} channels=2"))
+        {
         for (int parity = 0; parity < 2; parity++)
         {
             int count = (frames - parity + 1) / 2;
@@ -78,16 +83,19 @@ public static class PaulStretch
                 },
                 _ => { });
         }
+        }
 
         token.ThrowIfCancellationRequested();
 
         if (Math.Abs(ratio - 1.0) > 1e-6)
         {
+            using var resampleTiming = PerformanceLog.Measure("PaulStretch.Resample", $"ratio={ratio:0.####} frames={left.Length}");
             left = Resample(left, ratio);
             right = Resample(right, ratio);
         }
 
-        MatchLoudness(input, used, left, right);
+        using (PerformanceLog.Measure("PaulStretch.MatchLoudness", $"inputFrames={used} outputFrames={left.Length}"))
+            MatchLoudness(input, used, left, right);
         return new DecodedSample(left, right);
     }
 
