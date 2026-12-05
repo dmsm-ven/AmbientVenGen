@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Audio;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Composition;
 using AmbientVenGen.Core.Export;
 using AmbientVenGen.Core.Projects;
@@ -55,6 +56,7 @@ public partial class MainViewModel
     /// <summary>Asks for the file and renders into it. True when the export completed (the window closes then).</summary>
     private async Task<bool> RunExportAsync(ExportOptions options, ExportOptionsViewModel dialog, CancellationToken token)
     {
+        using var timing = PerformanceLog.Measure("Export.RunExportAsync", $"format={options.Format} layers={Project.Layers.Count}");
         _lastExportOptions = options;
         Settings.ExportOptions = options;
 
@@ -68,7 +70,9 @@ public partial class MainViewModel
 
         try
         {
-            ProjectSpec spec = Project.ToSpec();
+            ProjectSpec spec;
+            using (PerformanceLog.Measure("Export.BuildProjectSpec"))
+                spec = Project.ToSpec();
 
             if (options.TruncateToLastLayer)
             {
