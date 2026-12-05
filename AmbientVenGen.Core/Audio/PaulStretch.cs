@@ -54,44 +54,52 @@ public static class PaulStretch
         // Window f covers [f*half, f*half + 2*half): it overlaps only its neighbours f-1 and f+1. So all the even windows
         // are independent of each other and are processed in parallel (both channels in each), then all the odd ones.
         // No locks and no extra buffers are needed.
-        var shape = MakeShape(window);
-        var fft = new Fft(window);
+        float[] shape;
+        Fft fft;
+        using (PerformanceLog.Measure("PaulStretch.PrepareWindow", $"window={window}"))
+        {
+            shape = MakeShape(window);
+            fft = new Fft(window);
+        }
+
         double step = half / effective;     // how far the reading position moves for every window
         var options = new ParallelOptions { CancellationToken = token, MaxDegreeOfParallelism = Environment.ProcessorCount };
 
         using (PerformanceLog.Measure("PaulStretch.OverlapAdd", $"window={window} frames={frames} channels=2"))
         {
-        for (int parity = 0; parity < 2; parity++)
-        {
-            int count = (frames - parity + 1) / 2;
+            for (int parity = 0; parity < 2; parity++)
+            {
+                int count = (frames - parity + 1) / 2;
 
-            Parallel.For(
-                0,
-                count,
-                options,
-                () => new Scratch(window),
-                (index, _, scratch) =>
-                {
-                    int frame = parity + 2 * index;
-                    int start = (int)(frame * step);
+                Parallel.For(
+                    0,
+                    count,
+                    options,
+                    () => new Scratch(window),
+                    (index, _, scratch) =>
+                    {
+                        int frame = parity + 2 * index;
+                        int start = (int)(frame * step);
 
-                    RunWindow(input.Left, used, left, scratch, fft, shape, frame, start, half, 0x1234567u);
-                    Step();
-                    RunWindow(input.Right, used, right, scratch, fft, shape, frame, start, half, 0x7654321u);
-                    Step();
-                    return scratch;
-                },
-                _ => { });
-        }
+                        RunWindow(input.Left, used, left, scratch, fft, shape, frame, start, half, 0x1234567u);
+                        Step();
+                        RunWindow(input.Right, used, right, scratch, fft, shape, frame, start, half, 0x7654321u);
+                        Step();
+                        return scratch;
+                    },
+                    _ => { });
+            }
         }
 
         token.ThrowIfCancellationRequested();
 
         if (Math.Abs(ratio - 1.0) > 1e-6)
         {
-            using var resampleTiming = PerformanceLog.Measure("PaulStretch.Resample", $"ratio={ratio:0.####} frames={left.Length}");
-            left = Resample(left, ratio);
-            right = Resample(right, ratio);
+            using (PerformanceLog.Measure("PaulStretch.Resample", $"ratio={ratio:0.####} frames={left.Length}"))
+            {
+                left = Resample(left, ratio);
+                right = Resample(right, ratio);
+            }
         }
 
         using (PerformanceLog.Measure("PaulStretch.MatchLoudness", $"inputFrames={used} outputFrames={left.Length}"))
