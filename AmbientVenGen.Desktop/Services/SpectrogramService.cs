@@ -110,7 +110,7 @@ public sealed class SpectrogramService : IDisposable
 
     private async Task RunAsync(Entry entry, LayerSpec spec, string key, int projectSeed, CancellationToken token)
     {
-        using var timing = PerformanceLog.Measure("Spectrogram.Run", $"layer={spec.Name} durationSeconds={spec.DurationSeconds:0.##}");
+        using var timing = PerformanceLog.Measure("Spectrogram.Run", $"layer={spec.Name} durationSeconds={spec.DurationSeconds:0.##} debounceMs={Debounce.TotalMilliseconds:0}");
         try
         {
             await Task.Delay(Debounce, token).ConfigureAwait(false);
