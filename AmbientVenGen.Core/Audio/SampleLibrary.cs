@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Composition;
+using AmbientVenGen.Core.Diagnostics;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
 using System.Collections.Concurrent;
@@ -135,6 +136,7 @@ public static class SampleLibrary
     public static void Preload(ProjectSpec spec)
     {
         var sources = SourcesOf(spec).ToList();
+        using var timing = PerformanceLog.Measure("Audio.Preload", $"sources={sources.Count}");
 
         // Start everything at once (decoding runs in parallel), then wait; a result that was replaced by a newer
         // request in the meantime is asked for again, this time for sure.
@@ -164,6 +166,7 @@ public static class SampleLibrary
 
     private static DecodedSample? Process(string path, SampleTransform transform, string processedKey, bool force)
     {
+        using var timing = PerformanceLog.Measure("Audio.ProcessSample", $"file={Path.GetFileName(path)} stretch={transform.Stretch:0.##} pitch={transform.PitchSemitones:0.##} reverse={transform.Reverse}");
         DecodedSample? result = null;
         CleanLegacyCache();
 
@@ -198,8 +201,9 @@ public static class SampleLibrary
                 result = transform.Reverse ? Reversed(stretched) : stretched;
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            PerformanceLog.Write($"ERROR operation=Audio.ProcessSample file={Path.GetFileName(path)} exception={ex.GetType().Name}: {ex.Message}");
             // out of memory, a failed calculation: the layer stays silent
             result = null;
         }
@@ -214,6 +218,7 @@ public static class SampleLibrary
 
     private static DecodedSample Calculate(DecodedSample source, SampleTransform transform, string key)
     {
+        using var timing = PerformanceLog.Measure("Audio.CalculateStretchPitch", $"frames={source.Frames} stretch={transform.Stretch:0.##} pitch={transform.PitchSemitones:0.##}");
         HeavySlot.Wait();
 
         try
@@ -283,6 +288,7 @@ public static class SampleLibrary
 
     private static DecodedSample? DecodeCore(string path)
     {
+        using var timing = PerformanceLog.Measure("Audio.DecodeFile", $"file={Path.GetFileName(path)}");
         try
         {
             if (!File.Exists(path))
