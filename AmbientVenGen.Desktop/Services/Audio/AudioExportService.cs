@@ -13,7 +13,7 @@ namespace AmbientVenGen.Desktop.Services.Audio;
 public sealed class AudioExportService
 {
     /// <summary>Renders the project to a file. Throws <see cref="OperationCanceledException"/> when cancelled.</summary>
-    public Task ExportAsync(
+    public async Task ExportAsync(
         string outputPath,
         ProjectSpec spec,
         ExportOptions options,
