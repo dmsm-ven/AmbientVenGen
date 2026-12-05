@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Composition;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Export;
 using NAudio.Wave;
 using System.IO;
@@ -19,7 +20,8 @@ public sealed class AudioExportService
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
-        return Task.Run(() => Export(outputPath, spec, options, progress, cancellationToken), CancellationToken.None);
+        using var timing = PerformanceLog.Measure("Export.Total", $"format={options.Format} durationSeconds={spec.DurationSeconds:0.##} layers={spec.Layers.Count()} output={Path.GetFileName(outputPath)}");
+        await Task.Run(() => Export(outputPath, spec, options, progress, cancellationToken), CancellationToken.None).ConfigureAwait(false);
     }
 
     private static void Export(
@@ -29,6 +31,7 @@ public sealed class AudioExportService
         IProgress<double>? progress,
         CancellationToken cancellationToken)
     {
+        using var timing = PerformanceLog.Measure("Export.Worker", $"format={options.Format}");
         if (options.Format == ExportFormat.Wav)
         {
             ProjectRenderer.RenderWav(
@@ -59,6 +62,7 @@ public sealed class AudioExportService
 
             progress?.Report(0.92);
 
+            using (PerformanceLog.Measure("Export.EncodeMp3", $"bitrateKbps={options.Mp3BitrateKbps}"))
             using (var reader = new WaveFileReader(temporaryWav))
             {
                 MediaFoundationEncoder.EncodeToMp3(reader, outputPath, options.Mp3BitrateKbps * 1000);
