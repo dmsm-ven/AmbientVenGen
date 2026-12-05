@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Audio;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Composition;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -22,6 +23,7 @@ public sealed class AudioPlaybackService : IDisposable
 
     public void Start(ProjectSpec spec, double startSeconds)
     {
+        using var timing = PerformanceLog.Measure("Playback.Start", $"startSeconds={startSeconds:0.##} layers={spec.Layers.Count()}");
         Stop();
         SampleLibrary.RequestAll(spec);
 
