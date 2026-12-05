@@ -166,7 +166,7 @@ public static class SampleLibrary
 
     private static DecodedSample? Process(string path, SampleTransform transform, string processedKey, bool force)
     {
-        using var timing = PerformanceLog.Measure("Audio.ProcessSample", $"file={Path.GetFileName(path)} stretch={transform.Stretch:0.##} pitch={transform.PitchSemitones:0.##} reverse={transform.Reverse}");
+        using var timing = PerformanceLog.Measure("Audio.ProcessSample", $"file={Path.GetFileName(path)} stretch={transform.Stretch:0.##} pitch={transform.PitchSemitones:0.##} reverse={transform.Reverse} settleDelayMs={(transform.IsHeavy ? SettleMilliseconds : 0)}");
         DecodedSample? result = null;
         CleanLegacyCache();
 
