@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Desktop.Services.Audio;
 using AmbientVenGen.Desktop.DataAccess.Models;
 using AmbientVenGen.Desktop.DataAccess.Repositories;
@@ -455,6 +456,7 @@ public partial class PresetLibraryViewModel : ObservableObject
     [RelayCommand]
     private async Task LoadAsync()
     {
+        using var timing = PerformanceLog.Measure("Library.LoadPresets");
         List<FieldPresetItem> items;
         List<string> allTags;
 
@@ -535,6 +537,7 @@ public partial class PresetLibraryViewModel : ObservableObject
     [RelayCommand]
     private async Task AddPresetAsync()
     {
+        using var timing = PerformanceLog.Measure("Library.AddPresets");
         IReadOnlyList<string> paths = _fileDialogService.ChooseFieldPresetFiles();
         if (paths.Count == 0)
             return;
@@ -607,6 +610,7 @@ public partial class PresetLibraryViewModel : ObservableObject
     // Reads, saves and tags one file; the record goes to the top of the table.
     private async Task<(FieldPresetItem? Item, string? Error)> AddFileAsync(string path)
     {
+        using var timing = PerformanceLog.Measure("Library.AddSingleFile", $"file={Path.GetFileName(path)}");
         AudioFileInfo? info = await Task.Run(() => _analyzer.TryReadInfo(path));
         if (info is null)
             return (null, "cannot be read as audio");
@@ -839,6 +843,7 @@ public partial class PresetLibraryViewModel : ObservableObject
 
     private async Task LoadThumbnailAsync(FieldPresetItem item)
     {
+        using var timing = PerformanceLog.Measure("Library.LoadWaveformThumbnail", $"file={Path.GetFileName(item.FilePath)}");
         try
         {
             await _thumbnailSlots.WaitAsync();
