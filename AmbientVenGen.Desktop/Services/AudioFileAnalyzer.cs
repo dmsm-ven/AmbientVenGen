@@ -1,4 +1,5 @@
 using NAudio.Wave;
+using AmbientVenGen.Core.Diagnostics;
 using System.IO;
 
 namespace AmbientVenGen.Desktop.Services;
@@ -16,6 +17,7 @@ public sealed class AudioFileAnalyzer
     /// <summary>Returns null if the file cannot be opened as audio.</summary>
     public AudioFileInfo? TryReadInfo(string path)
     {
+        using var timing = PerformanceLog.Measure("Library.ReadAudioInfo", $"file={Path.GetFileName(path)}");
         try
         {
             var file = new FileInfo(path);
@@ -37,6 +39,7 @@ public sealed class AudioFileAnalyzer
     /// </summary>
     public float[]? TryReadPeaks(string path, int columns)
     {
+        using var timing = PerformanceLog.Measure("Library.BuildWaveform", $"file={Path.GetFileName(path)} columns={columns}");
         try
         {
             using var reader = new AudioFileReader(path);
