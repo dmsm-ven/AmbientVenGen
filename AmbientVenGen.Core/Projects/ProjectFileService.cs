@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Composition;
+using AmbientVenGen.Core.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -19,14 +20,23 @@ public sealed class ProjectFileService
 
     public void Save(string path, ProjectSpec spec)
     {
-        string json = JsonSerializer.Serialize(spec, Options);
-        File.WriteAllText(path, json);
+        using var timing = PerformanceLog.Measure("ProjectFile.Save", $"file={Path.GetFileName(path)} layers={spec.Layers.Count()}");
+        string json;
+        using (PerformanceLog.Measure("ProjectFile.Serialize"))
+            json = JsonSerializer.Serialize(spec, Options);
+        using (PerformanceLog.Measure("ProjectFile.WriteToDisk", $"bytes={System.Text.Encoding.UTF8.GetByteCount(json)}"))
+            File.WriteAllText(path, json);
     }
 
     public ProjectSpec Load(string path)
     {
-        string json = File.ReadAllText(path);
-        ProjectSpec? spec = JsonSerializer.Deserialize<ProjectSpec>(json, Options);
+        using var timing = PerformanceLog.Measure("ProjectFile.Load", $"file={Path.GetFileName(path)}");
+        string json;
+        using (PerformanceLog.Measure("ProjectFile.ReadFromDisk"))
+            json = File.ReadAllText(path);
+        ProjectSpec? spec;
+        using (PerformanceLog.Measure("ProjectFile.Deserialize", $"bytes={System.Text.Encoding.UTF8.GetByteCount(json)}"))
+            spec = JsonSerializer.Deserialize<ProjectSpec>(json, Options);
 
         if (spec is null || spec.Layers is null)
             throw new InvalidDataException("The file does not contain a valid project.");
