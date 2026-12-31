@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Audio;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Composition;
 using NAudio.Wave;
 using NAudio.Wave.SampleProviders;
@@ -23,8 +24,11 @@ public static class ProjectRenderer
         CancellationToken cancellationToken = default,
         double progressScale = 1.0)
     {
+        using var timing = PerformanceLog.Measure("Export.RenderWav", $"durationSeconds={spec.DurationSeconds:0.##} layers={spec.Layers.Count()} format={(float32 ? "float32" : "pcm16")}");
+
         // Offline render must not start before the recordings are decoded (live playback may).
-        SampleLibrary.Preload(spec);
+        using (PerformanceLog.Measure("Export.PreloadSamples"))
+            SampleLibrary.Preload(spec);
 
         var duration = TimeSpan.FromSeconds(spec.DurationSeconds);
         ISampleProvider chain = new ProjectMixer(spec);
@@ -40,9 +44,12 @@ public static class ProjectRenderer
 
         chain = new ProgressSampleProvider(chain, duration, progress, cancellationToken, progressScale);
 
-        if (float32)
-            WaveFileWriter.CreateWaveFile(path, new SampleToWaveProvider(chain));
-        else
-            WaveFileWriter.CreateWaveFile16(path, chain);
+        using (PerformanceLog.Measure("Export.WriteWavFile", $"format={(float32 ? "float32" : "pcm16")}"))
+        {
+            if (float32)
+                WaveFileWriter.CreateWaveFile(path, new SampleToWaveProvider(chain));
+            else
+                WaveFileWriter.CreateWaveFile16(path, chain);
+        }
     }
 }

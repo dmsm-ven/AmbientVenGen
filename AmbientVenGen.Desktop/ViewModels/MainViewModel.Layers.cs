@@ -1,5 +1,6 @@
 using AmbientVenGen.Desktop.Views;
 using AmbientVenGen.Core.Audio;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Composition;
 using AmbientVenGen.Core.Export;
 using AmbientVenGen.Core.Projects;
@@ -400,41 +401,55 @@ public partial class MainViewModel
 
     private void OnProjectChanged()
     {
+        using var timing = PerformanceLog.Measure("Project.OnProjectChanged", $"layers={Project.Layers.Count} loading={_loading}");
         string stage = "entered OnProjectChanged";
         CrashLog.Write("OnProjectChanged: entered.");
 
         try
         {
             stage = "updating interval panel";
-            if (IntervalLayersOutdated())
-                BuildIntervalPanel();
-            else
-                RefreshCurrentInterval();
+            using (PerformanceLog.Measure("Project.RefreshIntervalPanel"))
+            {
+                if (IntervalLayersOutdated())
+                    BuildIntervalPanel();
+                else
+                    RefreshCurrentInterval();
+            }
 
             stage = "requesting source sample decoding";
-            foreach (Layer layer in Project.Layers)
+            using (PerformanceLog.Measure("Project.RequestAudioSources"))
             {
-                if (layer.Type == LayerType.FieldRecord && !layer.Muted && !string.IsNullOrEmpty(layer.SourcePath))
+                foreach (Layer layer in Project.Layers)
                 {
-                    SampleLibrary.Request(layer.SourcePath, layer.Transform);
+                    if (layer.Type == LayerType.FieldRecord && !layer.Muted && !string.IsNullOrEmpty(layer.SourcePath))
+                    {
+                        SampleLibrary.Request(layer.SourcePath, layer.Transform);
 
-                    // the repeats may be processed in their own way: start those too
-                    foreach (SampleTransform extra in layer.ToSpec().AllTransforms().Skip(1))
-                        SampleLibrary.Request(layer.SourcePath, extra);
+                        // the repeats may be processed in their own way: start those too
+                        foreach (SampleTransform extra in layer.ToSpec().AllTransforms().Skip(1))
+                            SampleLibrary.Request(layer.SourcePath, extra);
+                    }
                 }
             }
 
             stage = "refreshing processing state";
-            RefreshProcessing();
+            using (PerformanceLog.Measure("Project.RefreshProcessingState"))
+                RefreshProcessing();
 
             // Spectrograms: only layers whose sound changed are analysed again, 1.5 s after the last change.
             stage = "updating spectrograms";
             if (ShowSpectrogram)
-                Spectrograms.Update(Project.Layers, Project.Seed);
+            {
+                using (PerformanceLog.Measure("Project.ScheduleSpectrograms", $"layers={Project.Layers.Count}"))
+                    Spectrograms.Update(Project.Layers, Project.Seed);
+            }
 
             stage = "refreshing dirty state";
             if (!_loading)
-                RefreshDirty();
+            {
+                using (PerformanceLog.Measure("Project.RefreshDirtySnapshot"))
+                    RefreshDirty();
+            }
 
             stage = "clamping playhead";
             if (PlayheadSeconds > Project.DurationSeconds)
@@ -445,7 +460,10 @@ public partial class MainViewModel
 
             stage = "updating playback";
             if (IsPlaying)
-                _playbackService.Update(Project.ToSpec());
+            {
+                using (PerformanceLog.Measure("Playback.UpdateProjectSpec"))
+                    _playbackService.Update(Project.ToSpec());
+            }
 
             CrashLog.Write("OnProjectChanged: completed.");
         }

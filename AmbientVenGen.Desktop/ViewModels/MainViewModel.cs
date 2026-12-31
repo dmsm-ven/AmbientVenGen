@@ -1,4 +1,5 @@
 using AmbientVenGen.Core.Audio;
+using AmbientVenGen.Core.Diagnostics;
 using AmbientVenGen.Core.Composition;
 using AmbientVenGen.Core.Export;
 using AmbientVenGen.Core.Projects;
@@ -45,7 +46,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // so a change that was undone by hand (or a load that only normalises values) does not count.
     private string? _savedSnapshot;
 
-    private string TakeSnapshot() => System.Text.Json.JsonSerializer.Serialize(Project.ToSpec());
+    private string TakeSnapshot()
+    {
+        using var timing = PerformanceLog.Measure("Project.SerializeSnapshot");
+        return System.Text.Json.JsonSerializer.Serialize(Project.ToSpec());
+    }
 
     private void RefreshDirty() => IsDirty = _savedSnapshot is null || TakeSnapshot() != _savedSnapshot;
     private bool _disposed;
